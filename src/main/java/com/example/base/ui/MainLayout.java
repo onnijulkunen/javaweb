@@ -1,74 +1,138 @@
 package com.example.base.ui;
 
+import com.example.views.*;
+import com.example.security.SecurityService;
 import com.vaadin.flow.component.Component;
-import com.vaadin.flow.component.Unit;
 import com.vaadin.flow.component.applayout.AppLayout;
-import com.vaadin.flow.component.avatar.Avatar;
-import com.vaadin.flow.component.avatar.AvatarVariant;
+import com.vaadin.flow.component.applayout.DrawerToggle;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.html.Anchor;
+import com.vaadin.flow.component.html.Footer;
+import com.vaadin.flow.component.html.H1;
+import com.vaadin.flow.component.html.Header;
 import com.vaadin.flow.component.html.Span;
-import com.vaadin.flow.component.icon.Icon;
-import com.vaadin.flow.component.icon.SvgIcon;
-import com.vaadin.flow.component.orderedlayout.*;
+import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.flow.component.sidenav.SideNavItem;
-import com.vaadin.flow.router.Layout;
-import com.vaadin.flow.server.menu.MenuConfiguration;
-import com.vaadin.flow.server.menu.MenuEntry;
+import com.vaadin.flow.router.PageTitle;
+import com.vaadin.flow.theme.lumo.LumoUtility;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
 
-@Layout
-public final class MainLayout extends AppLayout {
+public class MainLayout extends AppLayout {
 
-    MainLayout() {
+    private final SecurityService securityService;
+    private final Footer footer = new Footer();
+
+    public MainLayout(SecurityService securityService) {
+        this.securityService = securityService;
+
         setPrimarySection(Section.DRAWER);
-        addToDrawer(createApplicationHeader(), createApplicationDrawer(), createApplicationFooter());
+
+        addHeaderContent();
+        addDrawerContent();
+        createFooterContent();
     }
 
-    private Component createApplicationHeader() {
-        // TODO Replace with real application logo and name
-        var appLogo = new Avatar("My Application");
-        appLogo.addClassName("app-logo");
-        appLogo.addThemeVariants(AvatarVariant.AURA_FILLED, AvatarVariant.XSMALL);
+    private void addHeaderContent() {
+        DrawerToggle toggle = new DrawerToggle();
+        toggle.setAriaLabel("Menu toggle");
 
-        var appName = new Span("My Application");
-        appName.addClassName("app-name");
-
-        var header = new HorizontalLayout(appLogo, appName);
-        header.setAlignItems(FlexComponent.Alignment.CENTER);
-        header.setPadding(true);
-        return header;
+    
+        H1 title = new H1("Vaadin Harjoitustyö");
+        title.getStyle().set("font-size", "var(--lumo-font-size-l)")
+                .set("margin", "0");
+    
+        HorizontalLayout header = new HorizontalLayout(toggle, title);
+    
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.isAuthenticated() && !(authentication.getPrincipal() instanceof String)) {
+            UserDetails userDetails = (UserDetails) authentication.getPrincipal();
+            Span username = new Span("Kirjautunut: " + userDetails.getUsername());
+            username.getStyle().set("margin-left", "auto");
+            username.getStyle().set("margin-right", "1em");
+            
+            Button logout = new Button("Kirjaudu ulos", click -> securityService.logout());
+            header.add(username, logout);
+        }
+    
+        header.setDefaultVerticalComponentAlignment(FlexComponent.Alignment.CENTER);
+        header.expand(title);
+        header.setWidthFull();
+        header.addClassNames("py-0", "px-m");
+    
+        addToNavbar(header);
     }
 
-    private Component createApplicationDrawer() {
-        var scroller = new Scroller(createSideNav());
-        scroller.addThemeVariants(ScrollerVariant.OVERFLOW_INDICATORS);
-        return scroller;
-    }
+    private void addDrawerContent() {
+        SideNav nav = new SideNav();
+        nav.addItem(new SideNavItem("Päänäkymä", MainView.class, VaadinIcon.HOME.create()));
+        nav.addItem(new SideNavItem("Entiteetti 1", MyEntityView.class, VaadinIcon.DATABASE.create()));
+        nav.addItem(new SideNavItem("Entiteetti 2 (1:1)", SecondEntityView.class, VaadinIcon.CONNECT.create()));
+        nav.addItem(new SideNavItem("Entiteetti 3 (1:N)", ThirdEntityView.class, VaadinIcon.LIST.create()));
+        nav.addItem(new SideNavItem("Entiteetti 4 (M:N)", FourthEntityView.class, VaadinIcon.CLUSTER.create()));
+        nav.addItem(new SideNavItem("Edistynyt haku", AdvancedSearchView.class, VaadinIcon.SEARCH.create()));
+        nav.addItem(new SideNavItem("Tyylidemo", StyleDemoView.class, VaadinIcon.PAINT_ROLL.create()));
 
-    private Component createApplicationFooter() {
-        var footer = new VerticalLayout(new Span("Made with ❤️ with Vaadin"));
-        footer.setAlignItems(FlexComponent.Alignment.CENTER);
-        footer.addClassName("app-footer");
-        return footer;
-    }
-
-    private SideNav createSideNav() {
-        var nav = new SideNav();
-        nav.setMinWidth(200, Unit.PIXELS);
-        MenuConfiguration.getMenuEntries().forEach(entry -> nav.addItem(createSideNavItem(entry)));
-        return nav;
-    }
-
-    private SideNavItem createSideNavItem(MenuEntry menuEntry) {
-        if (menuEntry.icon() != null) {
-            Component icon = null;
-            if (menuEntry.icon().contains(".svg")) {
-                icon = new SvgIcon(menuEntry.icon());
-            } else {
-                icon = new Icon(menuEntry.icon());
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && !(auth.getPrincipal() instanceof String)) {
+            nav.addItem(new SideNavItem("Profiili", ProfileView.class, VaadinIcon.USER.create()));
+            nav.addItem(new SideNavItem("Kirjautuneet", PrivateView.class, VaadinIcon.LOCK.create()));
+            
+            if (auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_USER") || a.getAuthority().equals("ROLE_SUPER"))) {
+                nav.addItem(new SideNavItem("User & Super", UserSuperView.class, VaadinIcon.USERS.create()));
             }
-            return new SideNavItem(menuEntry.title(), menuEntry.path(), icon);
+            if (auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
+                nav.addItem(new SideNavItem("Admin", AdminView.class, VaadinIcon.KEY.create()));
+            }
+        }
+
+        addToDrawer(nav);
+    }
+
+    private void createFooterContent() {
+        footer.addClassNames(
+            LumoUtility.Background.CONTRAST_5,
+            LumoUtility.Padding.MEDIUM,
+            LumoUtility.TextAlignment.CENTER,
+            LumoUtility.FontSize.SMALL,
+            LumoUtility.Border.TOP,
+            LumoUtility.BorderColor.CONTRAST_10,
+            LumoUtility.Width.FULL
+        );
+
+        Span author = new Span("Tekijä: Junie Developer");
+        author.addClassNames(LumoUtility.FontWeight.BOLD);
+        
+        Span copyright = new Span(" © 2026 Kaikki oikeudet pidätetään.");
+        
+        HorizontalLayout links = new HorizontalLayout();
+        links.addClassNames(LumoUtility.JustifyContent.CENTER, LumoUtility.Margin.Top.SMALL);
+        links.add(new Anchor("https://vaadin.com", "Vaadin Docs"), 
+                  new Anchor("https://spring.io", "Spring Framework"));
+
+        VerticalLayout layout = new VerticalLayout(author, copyright, links);
+        layout.addClassNames(LumoUtility.AlignItems.CENTER, LumoUtility.Padding.NONE);
+        layout.setSpacing(false);
+        
+        footer.add(layout);
+    }
+
+    @Override
+    public void setContent(Component content) {
+        if (content != null) {
+            VerticalLayout wrapper = new VerticalLayout(content, footer);
+            wrapper.setSizeFull();
+            wrapper.setPadding(false);
+            wrapper.setSpacing(false);
+            wrapper.expand(content);
+            super.setContent(wrapper);
         } else {
-            return new SideNavItem(menuEntry.title(), menuEntry.path());
+            super.setContent(null);
         }
     }
 }
